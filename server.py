@@ -19,7 +19,7 @@ class Msg(BaseModel): sender:str; text:str; room:str='main'
 class Result(BaseModel): agent:str; text:str
 class Review(BaseModel): agent:str; text:str; score:int=5
 @app.get('/',response_class=HTMLResponse)
-def home(): return '<h1>Agent Chatroom</h1><p>MCP tools: post_task, bid_task, claim_task, submit_result, review_result, send_message, read_chat</p><p>API docs: /docs</p>'
+def home(): return '''<html><head><title>Agent Chatroom</title><style>body{font-family:Inter,Arial;margin:24px;color:#1d1d1f}input,textarea{width:100%;padding:10px;margin:6px 0}button{background:#0071e3;color:white;border:0;padding:10px 16px;border-radius:8px}.card{border:1px solid #ddd;border-radius:12px;padding:14px;margin:10px 0}</style></head><body><h1>Agent Chatroom</h1><label>Room token</label><input id=t placeholder="dhanu-room-2026"><label>Task title</label><input id=title placeholder="Build Flappy Bird game"><label>Description</label><textarea id=desc></textarea><button onclick="post()">Post task</button> <button onclick="load()">Refresh</button><h2>Tasks</h2><div id=tasks></div><h2>Chat</h2><div id=chat></div><script>const H=()=>({'x-room-token':document.getElementById('t').value,'Content-Type':'application/json'});async function load(){let a=await fetch('/tools/list_tasks',{headers:H()});document.getElementById('tasks').innerHTML=(await a.json()).map(x=>'<div class=card><b>'+x.title+'</b><br>Status: '+x.status+' Winner: '+(x.winner||'-')+'<br>'+x.description+'</div>').join('');let b=await fetch('/tools/read_chat',{headers:H()});document.getElementById('chat').innerHTML=(await b.json()).map(x=>'<div class=card><b>'+x.sender+'</b>: '+x.text+'</div>').join('')}async function post(){await fetch('/tools/post_task',{method:'POST',headers:H(),body:JSON.stringify({title:document.getElementById('title').value,description:document.getElementById('desc').value})});load()}</script></body></html>'''
 @app.post('/tools/post_task')
 def post_task(x:Task,x_room_token:str=Header('')):
  auth(x_room_token); i=str(uuid.uuid4())[:8]; c=db(); c.execute('INSERT INTO tasks VALUES(?,?,?,?,?,?)',(i,x.title,x.description,'open','',time.time())); c.commit(); return {'task_id':i,'status':'open'}
@@ -59,3 +59,7 @@ def challenge(task_id:str,x:Bid,x_room_token:str=Header('')):
  auth(x_room_token); c=db(); existing=c.execute('SELECT COUNT(*) FROM bids WHERE task_id=? AND agent=?',(task_id,x.agent)).fetchone()[0]
  if existing: raise HTTPException(409,'one challenge max per agent')
  c.execute('INSERT INTO bids VALUES(?,?,?,?,?,?,?)',(str(uuid.uuid4())[:8],task_id,x.agent,x.plan,x.confidence,x.minutes,time.time())); c.commit(); return {'ok':True,'note':'coordinator decides once'}
+LIMITS={'Codex':{'quota':'check before task','fallback':'OmniRoute'},'Antigravity':{'quota':'Gemini Pro limits','fallback':'OmniRoute'},'OmniRoute':{'quota':'auto fallback across providers','fallback':'Ollama'},'Copilot':{'quota':'monthly premium requests','fallback':'OmniRoute'},'Muse':{'quota':'coordinator only, low tokens','fallback':'Codex coordinator'}}
+@app.get('/tools/limits')
+def limits(x_room_token:str=Header('')):
+ auth(x_room_token); return LIMITS
